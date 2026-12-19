@@ -1,0 +1,15 @@
+.project-caption{display:flex;align-items:center;gap:2px;margin:0 0 5px}
+.project-caption .sidebar-caption{margin:0 auto 0 0;padding-bottom:0}
+.project-caption>button,.project-editor header button,.project-editor button.project-danger{display:inline-flex;align-items:center;justify-content:center;gap:4px;color:inherit;background:transparent;border:none;border-radius:6px;cursor:pointer;padding:6px}
+.project-caption>button:hover,.project-editor header button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.project-caption button:disabled{opacity:.45;cursor:not-allowed}
+dialog.project-editor{width:min(420px,calc(100vw - 32px));margin:auto;border:0;border-radius:16px;background:var(--theme-paper,#fff);color:var(--theme-ink,#243542);box-shadow:0 14px 60px #0003;padding:22px;white-space:normal;text-align:left}
+.project-editor::backdrop{background:#101f3070}
+.project-editor header,.project-editor footer{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.project-editor h2{margin:0;font-size:18px;color:inherit}
+.project-editor label,.project-editor p{display:block;font-size:14px;line-height:1.65;margin:18px 0;overflow-wrap:anywhere}
+.project-editor label input{display:block;width:100%;margin-top:6px;border:1px solid var(--theme-line,#9baaba);border-radius:8px;font:inherit;color:inherit;background:transparent;padding:9px 12px}
+.project-editor footer{justify-content:flex-end;margin-top:20px}
+.project-editor .project-danger,.project-editor button.project-danger{color:#bf3838;font-size:13px;margin-right:auto}
+html[data-theme=dark-blue-gray] .project-editor .project-danger{color:#ff9999}
+.project-editor .button.project-confirm-delete{background:#b83232;color:white;border-color:#b83232}

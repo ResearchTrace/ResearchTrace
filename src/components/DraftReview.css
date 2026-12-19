@@ -1,0 +1,15 @@
+.draft-review{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);font-size:13px;line-height:1.7;color:var(--theme-ink-secondary,#495962)}
+.dr-caption,.dr-views{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dr-caption{justify-content:space-between}.dr-caption span{font-size:12px}
+.draft-review .draft-editor-panel textarea{font-size:14px;min-height:200px}
+.dr-views button{border:1px solid var(--theme-line,#d4dde3);background:var(--theme-paper,white);color:inherit;padding:8px 14px;cursor:pointer;border-radius:8px;font:inherit}
+.dr-views button[aria-pressed=true]{background:var(--theme-primary-soft,#e8f0f6);border-color:var(--theme-primary,#4f6985);font-weight:600}
+.dr-info{border-left:3px solid var(--theme-primary,#507295);padding:8px 14px;background:var(--theme-paper,white);border-radius:0 8px 8px 0}
+.draft-review .issue-card{overflow-wrap:anywhere}.draft-review .issue-card :is(p,blockquote){font-size:13px;color:inherit}.draft-review .issue-card button{margin-top:10px}
+@media(max-width:600px){.dr-views button{padding:6px 9px;font-size:12px}.draft-review .issue-card{padding:10px}}
+.dr-import{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;overflow-wrap:anywhere}
+.dr-import blockquote{flex-basis:100%;margin:0;padding:10px;background:var(--theme-primary-soft,#edf2f6);border-radius:8px}
+.dr-highlights{padding:14px;background:var(--theme-paper,#fff);border-radius:10px;border:1px solid var(--theme-line,#d4dde3)}
+.dr-highlights summary{cursor:pointer;font-weight:600}
+.dr-highlights>div{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:14px;line-height:2;margin-top:10px}
+.dr-highlights mark{color:#483300;background:#ffe29a;padding:2px 0}.dr-highlights mark.dr-repeat{background:#b9dfff;color:#0c355f}

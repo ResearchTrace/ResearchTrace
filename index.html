@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#17231f" />
+    <meta name="description" content="研迹 ResearchTrace：本地优先、证据可追溯的科研工作台" />
+    <title>研迹 ResearchTrace · 科研工作台</title>
+    <style>
+      html { background: #f4f3ee; color-scheme: light; }
+      html[data-theme="blue-gray"] { background: #f3f6f9; }
+      html[data-theme="gray-white"] { background: #f4f5f7; }
+      html[data-theme="dark-blue-gray"] { background: #111923; color-scheme: dark; }
+    </style>
+    <script>
+      (() => {
+        let theme = 'pine';
+        try {
+          const preferences = JSON.parse(localStorage.getItem('researchtrace.preferences.v1') || 'null');
+          if (preferences && typeof preferences === 'object' && !Array.isArray(preferences)
+            && ['pine', 'blue-gray', 'gray-white', 'dark-blue-gray'].includes(preferences.theme)) theme = preferences.theme;
+        } catch {}
+        // Keep browser chrome colors in sync with applyTheme in src/lib/preferences.ts.
+        const themeColors = { pine: '#17231f', 'blue-gray': '#f3f6f9', 'gray-white': '#f4f5f7', 'dark-blue-gray': '#111923' };
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme === 'dark-blue-gray' ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme]);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
