@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN" translate="no" class="notranslate">
+<head>
+<meta name="google" content="notranslate" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+:root{font-family:Arial,"DengXian","等线",sans-serif;color:#3b4e60;background:#fff;font-size:15px}*{box-sizing:border-box}body{margin:0;background:transparent}.shell{border:1px solid #d6e0e9;border-radius:12px;overflow:hidden;background:#fff}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#edf2f7;border-bottom:1px solid #d6e0e9}.hint{color:#5e7083;font-size:15px;margin-right:auto}.btn{border:1px solid #cbd8e0;border-radius:8px;background:#fff;color:#293e52;padding:7px 10px;font:600 15px Arial,"DengXian","等线",sans-serif;cursor:pointer}.btn:hover,.btn.active{border-color:#557a9d;color:#3e5f7f;background:#e8f0f7}.btn:disabled{opacity:.45;cursor:not-allowed}.selection{padding:9px 12px;color:#293e52;background:#e8f0f7;border-bottom:1px solid #d6e0e9;min-height:36px;display:none;font-size:15px}.selection.show{display:block}.selection-text{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}.scroll{height:clamp(285px,65vw,530px);overflow:auto;padding:10px 12px}.para{font:15px/1.8 Arial,"DengXian","等线",sans-serif;margin:0 0 8px;padding:9px 10px;border:1px solid transparent;border-radius:9px;line-height:1.72;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}.para:hover{background:#f5f8fa;border-color:#e1e9ee}.para.selected{background:#e8f0f7;border-color:#a9c0d7}.para:before{content:attr(data-label);display:block;margin-bottom:4px;color:#4e7292;font:600 15px Arial,"DengXian","等线",sans-serif}.rf-kbd{font:15px Arial,"DengXian","等线",sans-serif;color:#496273}.hint{width:100%}.meta{display:inline-block;margin-right:8px;color:#64788a;font-size:15px;user-select:none}.empty{color:#708294;padding:16px}.btn:focus-visible,.para:focus-visible{outline:3px solid rgba(85,122,157,.22);outline-offset:1px}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="toolbar">
+    <span class="hint">选中同一段文字 · 搜论文会将选区发送到学术数据库</span>
+    <button class="btn" data-action="search" title="Ctrl+Shift+F">搜论文 <span class="rf-kbd">Ctrl+Shift+F</span></button>
+    <button class="btn" data-action="local" title="Ctrl+Shift+L">查本篇 <span class="rf-kbd">Ctrl+Shift+L</span></button>
+    <button class="btn" data-action="explain" title="Ctrl+Shift+E">AI 解释（计费） <span class="rf-kbd">Ctrl+Shift+E</span></button>
+    <button class="btn" data-action="annotate" title="Ctrl+Shift+N">新建批注 <span class="rf-kbd">Ctrl+Shift+N</span></button>
+  </div>
+  <div class="selection" id="selection"></div>
+  <div class="scroll" id="scroll"></div>
+</div>
+<script>
+const send=(value)=>window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setComponentValue',value},'*');
+const ready=()=>window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:componentReady',apiVersion:1},'*');
+const height=()=>window.parent.postMessage({isStreamlitMessage:true,type:'streamlit:setFrameHeight',height:document.querySelector('.shell').offsetHeight+3},'*');
+let args={paragraphs:[],page:1},lastSignature='',lastActionAt=0;
+function render(payload){
+  args=payload||args;
+  const box=document.getElementById('scroll');box.replaceChildren();
+  const items=Array.isArray(args.paragraphs)?args.paragraphs:[];
+  if(!items.length){const el=document.createElement('div');el.className='empty';el.textContent='本页没有可选择的提取文本。';box.append(el);return}
+  for(const item of items){
+    const el=document.createElement('p');el.className='para';el.dataset.page=item.page;el.dataset.paragraph=item.paragraph;
+    const meta=document.createElement('span');meta.className='meta';meta.textContent=`P${item.page} · 段${item.paragraph}`;
+    el.dataset.label=meta.textContent;el.textContent=item.text;box.append(el);
+  }
+}
+function selectedData(){
+  const sel=window.getSelection();if(!sel||sel.isCollapsed)return null;
+  const range=sel.getRangeAt(0);const start=range.startContainer.parentElement?.closest('.para');
+  const end=range.endContainer.parentElement?.closest('.para');
+  if(!start||!end||start!==end)return null;
+  const text=sel.toString().trim();if(!text)return null;
+  return {text,page:Number(start.dataset.page),paragraph:Number(start.dataset.paragraph)};
+}
+function action(name){
+ const data=selectedData(),box=document.getElementById('selection');
+ if(!data||data.text.length>1800){if(!box.classList.contains('show'))box.textContent='请在同一段中选中 1–1800 字。';box.classList.add('show');return}
+ const now=Date.now(),signature=JSON.stringify([name,data]);
+ if(signature===lastSignature&&now-lastActionAt<900)return;
+ lastSignature=signature;lastActionAt=now;
+ box.textContent=`已选 ${data.text.length} 字 · 第 ${data.page} 页 · 段落 ${data.paragraph}`;box.classList.add('show');
+ send({action:name,...data,nonce:now});
+}
+for(const btn of document.querySelectorAll('[data-action]')){
+ btn.addEventListener('mousedown',e=>e.preventDefault());
+ btn.addEventListener('click',()=>action(btn.dataset.action));
+}
+document.addEventListener('keydown',e=>{
+ if(!e.ctrlKey||!e.shiftKey||e.altKey||e.metaKey||e.isComposing||e.repeat||!selectedData())return;
+ if(e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+ const kind={f:'search',l:'local',e:'explain',n:'annotate'}[e.key.toLowerCase()];
+ if(kind){e.preventDefault();action(kind)}
+},true);
+let last='';
+window.addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.type!=='streamlit:render')return;
+ const signature=JSON.stringify(e.data.args);if(signature!==last){render(e.data.args);last=signature}
+});
+new ResizeObserver(()=>height()).observe(document.querySelector('.shell'));
+ready();height();
+</script>
+</body>
+</html>
