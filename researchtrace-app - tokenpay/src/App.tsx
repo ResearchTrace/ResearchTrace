@@ -1,3 +1,4 @@
+import { CreditRecovery } from './components/CreditRecovery';
 import { DraftReview } from './components/DraftReview';
 import { searchPdfStatus, type SearchPdfStatus } from './lib/search-pdf';
 import { FileDown, FileX2, FileCheck } from 'lucide-react';
@@ -903,9 +904,10 @@ export default function App() {
    {storageError&&<div className="storage-warning"><AlertCircle size={14}/>{storageError}</div>}<div className="page-scroll" key={project.id}><div className="page-content">{renderPage()}</div><footer className="app-footer"><span>RESEARCHTRACE</span><span>结论可追溯 · 来源按执行返回值标记</span></footer></div></main>
    {evidenceOpen&&<EvidencePanel project={project} onClose={()=>setEvidenceOpen(false)} onOpenPdf={openReader}/>} {reader&&readerProject&&readerPaper&&reader.projectId===project.id&&<PDFReaderDialog key={`${reader.projectId}:${reader.paperId}`} paper={readerPaper} projectFocus={readerProject.focus} initialPage={reader.page} onClose={()=>setReader(undefined)} onAddNote={(pageNumber,snippet) => addNote(reader.projectId,reader.paperId,pageNumber,snippet)} onUpdatePaper={changes=>updateReaderPaper(reader.projectId,reader.paperId,readerPaper.fileHash,changes)} onSearchLiterature={searchFromReader}/>}
    {previewPaper && <PaperPreviewDialog paper={searchPdfStatus(previewPaper, project.papers.filter(item => item.id === previewPaper.id)).preview} onClose={() => setPreviewPaper(undefined)} onReadLocal={openReader}/>}
+   <CreditRecovery/>
    {offer && <dialog className="hualong-consent" aria-labelledby="hl-title" ref={node => { if (node && !node.open) node.showModal(); }} onCancel={() => { offer.decide(false); setOffer(undefined); }}>
      <h2 id="hl-title">改用华龙 AI？</h2>
-     <p>你已取消 TokenDance 授权。继续后，当前及本页后续 AI 任务所需的论文文本和问题将通过魔搭发送给华龙，由研迹承担调用费用。</p>
+     <p>TokenDance 操作已取消。继续后，当前及本页后续 AI 任务所需的论文文本和问题将通过魔搭发送给华龙，由研迹承担调用费用。</p>
      <p>刷新页面或在设置中切回 TokenDance 即可结束。选择取消不会把材料发送给华龙。</p>
      <div><button className="button button-outline" onClick={() => { offer.decide(false); setOffer(undefined); }}>取消</button>
      <button className="button button-primary" onClick={() => { offer.decide(true); setOffer(undefined); }}>使用华龙继续</button></div>

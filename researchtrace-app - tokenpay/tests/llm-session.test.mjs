@@ -19,6 +19,8 @@ async function fixture(t) {
   let action;
   const server = createProxyServer({ transport: async (url, opts) => {
     calls.push({ url, ...opts });
+    if (url.endsWith('/user/balance')) return Response.json({ balance:{balance:1250000}, secret:key });
+    if (url.endsWith('/redemption/redeem')) return Response.json({credits:2000000,secret:key});
     if (url.endsWith('/auth/keys')) return Response.json({ key });
     if (action) return new Response('private', { status: 403, headers: { 'TokenDance-Recovery-Action': action } });
     return Response.json({ choices: [{ message: { content: 'yes' } }], usage: { total_tokens: 42 } });
@@ -41,7 +43,7 @@ async function fixture(t) {
     assert.match(done.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
     return done.headers.get('set-cookie').split(';')[0];
   }
-  return { calls, key, request, params, callback, pending, login, fail: a => { action = a; } };
+  return { origin, calls, key, request, params, callback, pending, login, fail: a => { action = a; } };
 }
 
 test('OAuth binds browser and state, PKCE verifier, one-use callback and app URL', async t => {
@@ -134,4 +136,33 @@ test('explicit cancellation and consent continue the same task via Hualong, rese
   assert.equal((await client.getLLMHealth()).hualong, true);
   client.resetHualong(); allow = false; await client.chat(messages); assert.equal(sdkCalls, before + 1);
   assert.equal(api.mock.callCount(), 2);
+});
+
+test('account endpoints require the session and expose only micro-unit values',async t=>{
+  const f=await fixture(t),cookie=await f.login();
+  assert.equal((await f.request('/api/td/balance','',true)).status,401);
+  assert.deepEqual(await (await f.request('/api/td/balance',cookie,true)).json(),{ok:true,amount:1250000});
+  const r=await fetch(f.origin+'/api/td/redeem',{method:'POST',headers:{cookie,origin:f.origin,'X-ResearchTrace':'td','Content-Type':'application/json'},body:JSON.stringify({code:'mock-only'})});
+  assert.deepEqual(await r.json(),{ok:true,amount:2000000});
+  assert.equal(f.calls.at(-1).url,'https://tokendance.space/portal/api/v1/redemption/redeem');
+});
+
+test('hosted topup: retain payload, do not retry before confirmation, count once and never charge twice',async t=>{
+  const bus=new EventTarget();globalThis.document={querySelector:()=>true};globalThis.dispatchEvent=bus.dispatchEvent.bind(bus);
+  t.after(()=>{delete globalThis.document;delete globalThis.dispatchEvent;delete globalThis.tokendance;});
+  const client=await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}#credit`);
+  const calls=[];let decide;let alwaysFail=false;
+  bus.addEventListener('researchtrace:credit',e=>{e.preventDefault();decide=e.detail.decide});
+  globalThis.tokendance={fetch:async (_,init)=>{
+    calls.push(init);
+    if(calls.length===1||alwaysFail)return new Response('',{status:402,headers:{'TokenDance-Recovery-Action':'top_up_balance'}});
+    return Response.json({choices:[{message:{content:'ok'}}],usage:{total_tokens:123}});
+  }};
+  const request=client.chat(messages);await new Promise(r=>setImmediate(r));assert.equal(calls.length,1);
+  decide(true);decide(true);assert.equal((await request).ok,true);assert.equal(calls.length,2);
+  assert.equal(calls[0].body,calls[1].body);assert.equal(calls[1].headers['X-App-URL'],app);assert.equal(calls[1].appPricing,undefined);
+  assert.deepEqual(client.pageUsage(),{calls:1,tokens:123,missing:0});
+  alwaysFail=true;
+  const again=client.chat(messages);await new Promise(r=>setImmediate(r));decide(true);assert.equal((await again).ok,false);assert.equal(calls.length,4);
+  const ctrl=new AbortController();const stopped=client.chat(messages,{signal:ctrl.signal});await new Promise(r=>setImmediate(r));ctrl.abort();decide(true);assert.equal((await stopped).ok,false);assert.equal(calls.length,5);
 });

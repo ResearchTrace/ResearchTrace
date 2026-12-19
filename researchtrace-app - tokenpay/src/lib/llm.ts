@@ -99,26 +99,74 @@ export async function getLLMHealth(signal?: AbortSignal): Promise<LLMHealth> {
   } catch { return LOCAL_HEALTH; }
 }
 
+export const APP_URL = 'https://tokendance.space/apps/01MA653XB0YENBSK18VSJPH1PY';
+const usage = { calls:0, tokens:0, missing:0 };
+export function pageUsage() { return { ...usage }; }
+export async function accountAmount(code?:string, signal?:AbortSignal):Promise<number> {
+  if (hosted) throw Error('托管账户请在官方额度页查看。');
+  const response = await fetch(code===undefined?'/api/td/balance':'/api/td/redeem', {
+    method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store', signal,
+    headers:{'X-ResearchTrace':'td','Content-Type':'application/json'},
+    body:code===undefined ? undefined : JSON.stringify({code}),
+  });
+  const data=await response.json();
+  if(!response.ok || !data.ok || !Number.isSafeInteger(data.amount)) throw Error('请在平台核对账户记录。');
+  return data.amount;
+}
+
+// The hosted SDK normally handles top-ups inside its original pending fetch.
+// Only an explicit, unhandled balance rejection may offer a single replay.
+let awaitingCredit = false;
+function waitForCredit(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted || awaitingCredit || !globalThis.dispatchEvent) return Promise.resolve(false);
+  awaitingCredit = true;
+  return new Promise<boolean>(resolve => {
+    let done=false;
+    const stop=()=>decide(false);
+    const timer=setTimeout(stop, 600000);
+    function decide(yes:boolean) {
+      if(done) return;
+      done=true; awaitingCredit=false; clearTimeout(timer);
+      signal?.removeEventListener('abort',stop);
+      globalThis.dispatchEvent(new Event('researchtrace:credit-close'));
+      resolve(yes && !signal?.aborted && !useHualong);
+    }
+    signal?.addEventListener('abort',stop,{once:true});
+    const event=new CustomEvent<SwitchRequest>('researchtrace:credit',{cancelable:true,detail:{decide,signal}});
+    if(globalThis.dispatchEvent(event)) stop();
+  });
+}
+
 const recoveryMessages = new Map([
-  ['top_up_balance', '余额不足，请前往 TokenDance 充值后手动重试。'],
+  ['top_up_balance', '额度不足，请在 TokenDance 充值并核对调用记录。'],
   ['reauthorize_api_key', '密钥失效或总额度已用完，请在设置中重新授权。'],
   ['api_key_quota', '周期额度已用完，请等待重置或重新授权。'],
 ]);
 export async function chat(messages: Message[], options: { temperature?: number; signal?: AbortSignal } = {}): Promise<LLMChatResult> {
   const failure = (error: string): LLMChatResult => ({ ok: false, mode: 'local', error });
+  let resuming = false;
   const input = { messages, temperature: options.temperature ?? 0 };
   try {
     if (useHualong) return hualongChat(input, options.signal);
     const bridge = sdk();
     if (hosted && !bridge) return failure('平台 SDK 不可用。');
-    const response = hosted ? await bridge!.fetch('/v1/chat/completions', {
-      method: 'POST', signal: options.signal, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, ...input }),
-    }) : await fetch('/api/llm/chat', {
+    const body = JSON.stringify(hosted ? { model, ...input } : input);
+    const send = () => hosted ? bridge!.fetch('/v1/chat/completions', {
+      method: 'POST', signal: options.signal, headers: { 'Content-Type': 'application/json', 'X-App-URL': APP_URL },
+      body,
+    }) : fetch('/api/llm/chat', {
       method: 'POST', signal: options.signal, redirect: 'error',
-      headers: { 'Content-Type': 'application/json', 'X-ResearchTrace': 'td' }, body: JSON.stringify(input),
+      headers: { 'Content-Type': 'application/json', 'X-ResearchTrace': 'td' }, body,
     });
-    const data = await response.json();
+    let response = await send();
+    let data = await response.json().catch(()=>({}));
+    const action = hosted ? response.headers?.get('TokenDance-Recovery-Action') : data.recovery;
+    if (!response.ok && action === 'top_up_balance') {
+      if (!await waitForCredit(options.signal) || options.signal?.aborted) return failure('充值等待已取消或超时，未重发。');
+      resuming = true;
+      response = await send();
+      data = await response.json().catch(()=>({}));
+    }
     if (!response.ok) {
       const recovery = recoveryMessages.get(hosted ? response.headers.get('TokenDance-Recovery-Action') : data.recovery);
       if (recovery) {
@@ -130,13 +178,17 @@ export async function chat(messages: Message[], options: { temperature?: number;
     const content = hosted ? data.choices?.[0]?.message?.content : data.content;
     if ((!hosted && (data.ok !== true || data.mode !== 'llm')) || typeof content !== 'string' || !content.trim()) return failure('模型返回无效，已使用本地规则。');
     const usedTokens = hosted ? data.usage?.total_tokens : data.usedTokens;
+    usage.calls++;
+    if (Number.isSafeInteger(usedTokens) && usedTokens >= 0) usage.tokens += usedTokens;
+    else usage.missing++;
+    globalThis.dispatchEvent?.(new Event('researchtrace:usage'));
     return { ok: true, mode: 'llm', content, ...(Number.isSafeInteger(usedTokens) && usedTokens >= 0 ? { usedTokens } : {}) };
   } catch (error) {
     if (options.signal?.aborted) return failure('已暂停');
     const code = (error as { code?: string })?.code;
-    if (hosted && code === 'cancelled' && await offerHualong(options.signal)) return hualongChat(input, options.signal);
+    if (hosted && !resuming && code === 'cancelled' && await offerHualong(options.signal)) return hualongChat(input, options.signal);
     if (code === 'cancelled' || code === 'authorization_changed' || code === 'authorization_failed') {
-      const message = code === 'cancelled' ? '已取消授权。' : '请确认付款账户并重新授权。';
+      const message = code === 'cancelled' ? '已取消授权或平台操作。' : '请确认付款账户并重新授权。';
       globalThis.dispatchEvent?.(new CustomEvent('researchtrace:recovery', { detail: message }));
       return failure(message);
     }

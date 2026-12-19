@@ -1,5 +1,5 @@
 import type { NavId, Project } from '../types';
-import { isRecord, requestJson } from './llm';
+import { hosted, isRecord, requestJson } from './llm';
 
 export type TaskIntent =
   | { v: 1; action: 'navigate'; page: NavId }
@@ -270,7 +270,7 @@ export async function resolveTaskIntent(text: string, options: { allowLlm: boole
     signal.addEventListener('abort', onAbort, { once: true });
     if (signal.aborted) onAbort();
   });
-  const timer = setTimeout(() => deadline.abort(new DOMException('任务路由超时。', 'TimeoutError')), MODEL_TIMEOUT_MS);
+  const timer = setTimeout(() => deadline.abort(new DOMException('任务路由超时。', 'TimeoutError')), hosted ? 600_000 : MODEL_TIMEOUT_MS);
   try {
     const response = await Promise.race([requestJson(ROUTER_INSTRUCTION, { text: normalize(text) }, signal), aborted]);
     throwIfCancelled(options.signal);

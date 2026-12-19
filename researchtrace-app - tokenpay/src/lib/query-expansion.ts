@@ -1,4 +1,4 @@
-import { isRecord, requestJson } from './llm';
+import { hosted, isRecord, requestJson } from './llm';
 
 const MAX_QUERY_LENGTH = 600;
 const MAX_TERM_LENGTH = 160;
@@ -171,7 +171,7 @@ export async function expandSearchQuery(
     signal.addEventListener('abort', onAbort, { once: true });
     if (signal.aborted) onAbort();
   });
-  const timer = setTimeout(() => deadline.abort(new DOMException('英文检索词扩展超时。', 'TimeoutError')), MODEL_TIMEOUT_MS);
+  const timer = setTimeout(() => deadline.abort(new DOMException('英文检索词扩展超时。', 'TimeoutError')), hosted ? 600_000 : MODEL_TIMEOUT_MS);
   try {
     const response = await Promise.race([requestJson(EXPANSION_INSTRUCTION, { query }, signal), aborted]);
     throwIfCancelled(options.signal);

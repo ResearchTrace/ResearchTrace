@@ -99,6 +99,34 @@ export function tokenDanceGateway({ json, readChat, transport = fetch }) {
         code_challenge: challenge, code_challenge_method: 'S256', app_url: app, key_name: 'ResearchTrace' });
       return json(res, 200, { url: `${platform}/auth?${params}` });
     }
+    if (path === '/api/td/balance' || path === '/api/td/redeem') {
+      if (!session?.key || session.invalid) return fail(401, recoveries.reauthorize_api_key);
+      const redeem = path === '/api/td/redeem';
+      let body;
+      if (redeem) {
+        let raw = '';
+        for await (const chunk of req.iterator({destroyOnReturn:false})) {
+          if (raw.length + chunk.length > 1024) { req.resume(); return fail(413,'兑换码过长。'); }
+          raw += chunk.toString();
+        }
+        let code;
+        try { code = JSON.parse(raw).code; } catch { return fail(400,'请输入兑换码。'); }
+        if (typeof code !== 'string' || !/^[!-~]{1,256}$/.test(code)) return fail(400,'兑换码格式错误。');
+        body = JSON.stringify({code});
+      }
+      try {
+        const endpoint = redeem ? 'redemption/redeem' : 'user/balance';
+        const resp = await transport(`${platform}/portal/api/v1/${endpoint}`, {
+          method:redeem?'POST':'GET', redirect:'error', signal:AbortSignal.timeout(10000),
+          headers:{Authorization:`Bearer ${open(session.key)}`, 'Content-Type':'application/json'}, body,
+        });
+        if (!resp.ok) return fail(502, `账户操作未确认（HTTP ${resp.status}），请核对平台记录。`);
+        const data = await resp.json();
+        const amount = redeem ? data.credits : data.balance?.balance;
+        if (!Number.isSafeInteger(amount) || records.get(id)!==session) return fail(502,'无法确认账户数据。');
+        return json(res,200,{ok:true,amount});
+      } catch { return fail(502,'账户请求中断，请先核对平台记录。'); }
+    }
     if (path !== '/api/llm/chat') return fail(404, '未知接口。');
     if (!session?.key || session.invalid) return fail(401, recoveries.reauthorize_api_key, 'reauthorize_api_key');
     const input = await readChat(req);

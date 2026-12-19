@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { changeConnection, hosted, resetHualong } from '../lib/llm';
+import { useEffect, useState } from 'react';
+import { accountAmount, pageUsage, changeConnection, hosted, resetHualong } from '../lib/llm';
 import {
   Check,
   CheckCircle2,
@@ -38,6 +38,12 @@ export function SettingsPage({
   llm,
   credentialsLocked = false,
 }: SettingsPageProps) {
+  const [usage,setUsage]=useState(pageUsage);
+  useEffect(()=>{
+    const refresh=()=>setUsage(pageUsage());
+    window.addEventListener('researchtrace:usage',refresh);
+    return ()=>window.removeEventListener('researchtrace:usage',refresh);
+  },[]);
   const [linkHelp, setLinkHelp] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   async function openAccount(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -171,9 +177,17 @@ export function SettingsPage({
               {llm.connected && <button className="button button-outline" disabled={credentialsLocked || pending} onClick={() => void change('disconnect')}>断开连接</button>}
             </div>}
             <p role="status">{notice}</p>
+            <section className="td-center" aria-label="TokenDance 账户与用量">
+              <strong>TokenDance · 账户与用量</strong>
+              <div className="td-stats"><span>本页成功调用<b>{usage.calls} 次</b></span><span>已报告用量<b>{usage.tokens.toLocaleString()} Tokens</b></span></div>
+              <small>只计本页 TokenDance 成功响应，刷新清零，不含华龙。{usage.missing>0 ? `${usage.missing} 次未返回用量。` : ''}实际扣费以平台账单为准。</small>
+              {!hosted && llm.connected && llm.ready && !llm.hualong && <AccountBalance/>}
+              <div className="td-links">{[['credits','余额、充值与兑换'],['keys','管理密钥与额度'],['activity/requests','调用记录'],['models','模型价格']].map(([path,label])=><a key={path} href={`https://tokendance.space/${path}`} onClick={openAccount} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>
+              {linkHelp && <span role="status" className="settings-link-help">{linkHelp}<input readOnly aria-label="复制访问地址" value={linkUrl} onFocus={e=>e.target.select()} onClick={e=>e.currentTarget.select()}/></span>}
+              <small>平台价，无应用加价。个人优惠以平台实际结算为准。{hosted && '首次使用请按平台提示授权。余额不足时请保留本页，充值后返回并点击「已充值，继续」，无需重新提交任务。'}</small>
+            </section>
             {llm.hualong ? <p>本页 AI 任务所需文本通过魔搭发送给华龙，费用由研迹承担。</p> : <div className="settings-billing-note"><Sun size={14}/><p>AI 任务会发送所需论文文本，按平台价格从授权账户扣费，可能包含多次调用。本地规则免费。<br/>
-              <a href="https://tokendance.space/keys" onClick={openAccount} target="_blank" rel="noopener noreferrer">管理密钥与额度</a> · <a href="https://tokendance.space/credits" onClick={openAccount} target="_blank" rel="noopener noreferrer">账户与充值</a>
-              {linkHelp && <span role="status" className="settings-link-help">{linkHelp}<input readOnly aria-label="复制访问地址" value={linkUrl} onFocus={e=>e.target.select()} onClick={e=>e.currentTarget.select()}/></span>}</p></div>}
+</p></div>}
           </section>
         </div>
 
@@ -196,4 +210,23 @@ export function SettingsPage({
       </div>
     </div>
   );
+}
+
+function AccountBalance() {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [code,setCode]=useState('');
+  async function request(redeem:boolean) {
+    if(busy || (redeem && !code.trim())) return;
+    setBusy(true);setMessage('正在向平台核实…');
+    try {
+      const amount=await accountAmount(redeem?code.trim():undefined,AbortSignal.timeout(15000));
+      setMessage(`${redeem?'兑换成功，新增额度':'账户可用余额'}：¥${(amount/1000000).toFixed(6)}`);
+    } catch {setMessage('未确认操作结果，请核对平台记录后再试。');}
+    finally {setCode('');setBusy(false);}
+  }
+  return <div className="td-balance"><button type="button" className="button button-outline" disabled={busy} onClick={()=>void request(false)}>查询余额</button>
+    <input type="password" autoComplete="off" aria-label="平台兑换码" placeholder="平台兑换码" value={code} maxLength={256} disabled={busy} onChange={e=>setCode(e.target.value)}/>
+    <button type="button" className="button button-outline" disabled={busy||!code.trim()} onClick={()=>void request(true)}>确认兑换至当前账户</button>
+    <span role="status">{message}</span></div>;
 }
