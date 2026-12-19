@@ -1,8 +1,0 @@
-[theme]
-base = "light"
-primaryColor = "#557A9D"
-backgroundColor = "#F3F6F9"
-secondaryBackgroundColor = "#E7EEF5"
-textColor = "#293E52"
-font = 'Arial, "DengXian", "等线", sans-serif'
-baseFontSize = 15
